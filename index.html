@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Game Bahasa Arab - Olahraga</title>
+  <style>
+    :root{
+      --bg:#f3f7fb;
+      --card:#ffffff;
+      --accent:#2b7cff;
+      --success:#28c76f;
+      --danger:#ff6b6b;
+      --muted:#6b7280;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-family:Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+      background:linear-gradient(180deg,var(--bg),#eaf4ff 70%);
+      padding:20px;
+    }
+    .game{
+      width:100%;
+      max-width:620px;
+      background:var(--card);
+      padding:26px;
+      border-radius:14px;
+      box-shadow:0 12px 34px rgba(15,30,60,0.08);
+      text-align:center;
+    }
+    h1{margin:0 0 6px 0; font-size:20px; color:#08304b}
+    h2{margin:10px 0 4px 0; font-size:34px; direction:rtl; font-weight:800; color:#062034}
+    .meta{display:flex;gap:12px;justify-content:center;align-items:center;color:var(--muted);margin-bottom:12px}
+    .answers{display:grid;gap:12px;margin-top:10px}
+    .btn{
+      padding:12px 14px;border-radius:10px;background:linear-gradient(180deg,#fff,#f3fbff);
+      border:1px solid rgba(6,48,84,0.06);font-size:16px;cursor:pointer;text-align:left;
+      box-shadow:0 6px 18px rgba(6,48,84,0.04);transition:transform .14s,box-shadow .14s;
+    }
+    .btn:hover{transform:translateY(-4px);box-shadow:0 18px 38px rgba(6,48,84,0.08)}
+    .btn.disabled{cursor:not-allowed;opacity:.9;transform:none;box-shadow:none}
+    .btn.correct{background:linear-gradient(90deg,#ecfff2,#f0fff7);border-color:rgba(40,199,111,0.12);outline:2px solid rgba(40,199,111,0.06)}
+    .btn.wrong{background:linear-gradient(90deg,#fff6f6,#fff1f1);border-color:rgba(255,80,80,0.12);outline:2px solid rgba(255,80,80,0.06)}
+    .controls{display:flex;gap:10px;justify-content:center;margin-top:14px}
+    .primary{background:var(--accent);color:#fff;border:0;padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:700}
+    .secondary{background:transparent;border:1px solid rgba(43,124,255,0.12);color:var(--accent);padding:10px 14px;border-radius:10px;cursor:pointer;font-weight:700}
+    .end{margin-top:14px;padding:12px;border-radius:10px;background:#f6fbff;border:1px solid rgba(43,124,255,0.06)}
+    .hint{color:var(--muted);font-size:13px;margin-top:8px}
+    @media (max-width:520px){ h2{font-size:28px} .btn{font-size:15px;padding:10px} }
+  </style>
+</head>
+<body>
+  <main class="game" role="main" aria-labelledby="title">
+    <h1 id="title">🎮 Game Bahasa Arab</h1>
+    <div class="meta">
+      <div>Skor: <strong id="score">0</strong></div>
+      <div>|</div>
+      <div id="prog">Soal 0 / 0</div>
+      <div>|</div>
+      <div>High: <strong id="high">0</strong></div>
+    </div>
+
+    <h2 id="question" aria-live="polite">Memuat...</h2>
+
+    <div class="answers" id="answers">
+      <button class="btn" id="a0" data-i="0" onclick="choose(0)"></button>
+      <button class="btn" id="a1" data-i="1" onclick="choose(1)"></button>
+      <button class="btn" id="a2" data-i="2" onclick="choose(2)"></button>
+    </div>
+
+    <div class="controls">
+      <button class="secondary" id="next" onclick="nextQ()" disabled>Next ▶</button>
+      <button class="primary" id="restart" onclick="start()">Restart</button>
+    </div>
+
+    <div class="hint">Tekan 1 / 2 / 3 untuk memilih, N untuk Next, R untuk Restart. Klik pilihan untuk memilih.</div>
+
+    <div id="end" class="end" style="display:none" aria-live="polite"></div>
+  </main>
+
+  <script>
+    // ----- data soal -----
+    const questions = [
+      { arab: "كرة القدم", answers: ["Sepak bola", "Bola basket", "Renang"], correct: 0 },
+      { arab: "كرة السلة", answers: ["Tenis", "Bola basket", "Lari"], correct: 1 },
+      { arab: "السباحة", answers: ["Renang", "Sepak bola", "Bulu tangkis"], correct: 0 },
+      { arab: "الجري", answers: ["Bersepeda", "Lari", "Berenang"], correct: 1 },
+      { arab: "التنس", answers: ["Berenang", "Tenis", "Bulutangkis"], correct: 1 },
+      { arab: "ركوب الدراجة", answers: ["Lari", "Bersepeda", "Sepak bola"], correct: 1 }
+    ];
+
+    // ----- state -----
+    let order = [];
+    let pos = 0;
+    let score = 0;
+    let answered = false;
+
+    // ----- dom -----
+    const qEl = document.getElementById("question");
+    const scoreEl = document.getElementById("score");
+    const highEl = document.getElementById("high");
+    const progEl = document.getElementById("prog");
+    const nextBtn = document.getElementById("next");
+    const endBox = document.getElementById("end");
+    const ansBtns = [document.getElementById("a0"), document.getElementById("a1"), document.getElementById("a2")];
+
+    // ----- storage -----
+    const HIGH_KEY = "ggarab_highscore_v1";
+    function getHigh(){ return Number(localStorage.getItem(HIGH_KEY) || 0) }
+    function setHigh(v){ localStorage.setItem(HIGH_KEY, String(v)); highEl.innerText = v }
+
+    // ----- audio (WebAudio) -----
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function beep(freq, length=0.08, type="sine", volume=0.08){
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.value = volume;
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start();
+      g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + length);
+      setTimeout(()=>o.stop(), length*1000);
+    }
+    function playCorrect(){ beep(880,0.09,"sine",0.09); beep(1320,0.06,"triangle",0.06) }
+    function playWrong(){ beep(220,0.14,"sawtooth",0.08) }
+
+    // ----- util -----
+    function shuffle(a){
+      for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]] }
+      return a;
+    }
+
+    function start(){
+      // show buttons in case hidden
+      ansBtns.forEach(b=>{ b.style.display=""; b.className="btn"; b.disabled=false })
+      score = 0;
+      pos = 0;
+      answered = false;
+      scoreEl.innerText = score;
+      endBox.style.display = "none";
+      nextBtn.disabled = true;
+      nextBtn.innerText = "Next ▶";
+      order = shuffle(Array.from(Array(questions.length).keys()));
+      setHigh(getHigh());
+      load();
+    }
+
+    function load(){
+      answered = false;
+      nextBtn.disabled = true;
+      ansBtns.forEach(b=>{ b.classList.remove("correct","wrong"); b.disabled=false; b.classList.remove("disabled") })
+      const idx = order[pos];
+      const q = questions[idx];
+      qEl.innerText = q.arab;
+      q.answers.forEach((t,i)=>{ ansBtns[i].innerText = t })
+      progEl.innerText = `Soal ${pos+1} / ${order.length}`;
+    }
+
+    function choose(i){
+      if(answered) return;
+      answered = true;
+      const idx = order[pos];
+      const q = questions[idx];
+      ansBtns.forEach(b=>{ b.disabled=true; b.classList.add("disabled") })
+
+      if(i === q.correct){
+        ansBtns[i].classList.add("correct");
+        score++;
+        scoreEl.innerText = score;
+        playCorrect();
+      } else {
+        ansBtns[i].classList.add("wrong");
+        ansBtns[q.correct].classList.add("correct");
+        playWrong();
+      }
+      nextBtn.disabled = false;
+      if(pos === order.length - 1) nextBtn.innerText = "Selesai";
+    }
+
+    function nextQ(){
+      if(!answered){
+        // kalau skip, tunjukkan kunci dulu
+        const idx = order[pos]; ansBtns[questions[idx].correct].classList.add("correct");
+        ansBtns.forEach(b=>{ b.disabled=true; b.classList.add("disabled") })
+        nextBtn.disabled = false;
+        if(pos === order.length -1){ nextBtn.innerText = "Selesai"; return }
+      } else {
+        // sudah jawab, lanjut
+      }
+      if(pos === order.length - 1){
+        finish();
+        return;
+      }
+      pos++;
+      load();
+    }
+
+    function finish(){
+      qEl.innerText = "Permainan Selesai 🎉";
+      ansBtns.forEach(b=> b.style.display="none");
+      nextBtn.disabled = true;
+      endBox.style.display = "block";
+      endBox.innerHTML = `<div style="font-weight:800;font-size:18px;color:#062034">Skor: ${score} / ${order.length}</div>`;
+        <div style="color:var(--muted);margin-top:8px">Tekan Restart untuk main lagi. (R pada keyboard)</div>`;
+      // update highscore
+      const high = getHigh();
+      if(score > high){
+        setHigh(score);
+        endBox.innerHTML += `<div style="margin-top:8px;color:var(--success);font-weight:700">Rekor baru! 🎉</div>`;
+      }
+    }
+
+    // keyboard
+    document.addEventListener("keydown", (e)=>{
+      const key = e.key.toLowerCase();
+      if(key === "1") choose(0);
+      if(key === "2") choose(1);
+      if(key === "3") choose(2);
+      if(key === "n") nextQ();
+      if(key === "r") start();
+    });
+
+    // start on load
+    start();
+
+    // expose for console (optional)
+    window.gg = { start, choose, nextQ, questions };
+  </script>
+</body>
+</html>
